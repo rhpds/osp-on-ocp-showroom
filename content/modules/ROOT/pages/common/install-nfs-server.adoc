@@ -31,7 +31,9 @@ cat << EOF > /etc/exports
 /nfs/aap *(rw,sync,no_root_squash)
 EOF
 
-nmcli con delete 'Wired connection 1'
+for c in $(nmcli -t -f NAME,DEVICE con show | awk -F: '$2 == "eth1" { print $1 }'); do
+    nmcli con delete "$c"
+done
 nmcli con add con-name "static-eth1" ifname eth1 type ethernet ip4 172.18.0.13/24
 nmcli con up "static-eth1"
 
@@ -40,3 +42,34 @@ systemctl enable nfs-server
 exit
 logout
 ----
+
+[WARNING]
+====
+Delete connection profiles by *device*, never by name.
+
+This step used to begin with `nmcli con delete 'Wired connection 1'`. That name
+is auto-generated and is not guaranteed to belong to `eth1`: on this
+environment's RHEL 9 NFS server image it belongs to *eth0*, the management
+interface you are connected over. Running it drops your SSH session, removes the
+host's only reachable address, and leaves the VM unrecoverable from the bastion.
+The NFS server lives in the hosting CNV sandbox, not in the lab cluster, so
+`virtctl` cannot reach its console either — recovery means rebooting the VM from
+the hosting cluster.
+
+The loop above deletes only profiles actually bound to `eth1`, so it cannot
+touch `eth0` and is safe to re-run. To see which device owns which profile
+before changing anything:
+
+[source,bash,role=execute]
+----
+nmcli -t -f NAME,DEVICE,TYPE,STATE con show
+----
+====
+
+[NOTE]
+====
+`eth1` is the interface name on the RHEL 9 NFS server image. The RHEL 10 images
+in this environment use predictable names (`enp2s0`), so this step needs
+adjusting if `nfsserver_instance_image` ever moves to RHEL 10. Confirm with
+`ip -br addr` rather than assuming.
+====

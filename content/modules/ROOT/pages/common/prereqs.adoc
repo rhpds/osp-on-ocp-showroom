@@ -20,6 +20,36 @@ ssh-copy-id -p {bastion_ssh_port} {bastion_ssh_user_name}@{bastion_public_hostna
 
 If needed, you can navigate to the OpenShift console URL: {openshift_cluster_console_url}[{openshift_cluster_console_url}^] using user `admin` and password `{openshift_cluster_admin_password}`
 
+=== Normalise the SSH public key name
+
+Run this once on the bastion. Later pages read the lab SSH public key as
+`~/.ssh/{guid}key.pub`, and on some environments the file is named
+`~/.ssh/{guid}key.pem.pub` instead. This creates the expected name when it is
+missing and does nothing when it already exists.
+
+[source,bash,role=execute,subs=attributes]
+----
+[ -e ~/.ssh/{guid}key.pub ] || cp ~/.ssh/{guid}key.pem.pub ~/.ssh/{guid}key.pub
+ls -l ~/.ssh/{guid}key.pem ~/.ssh/{guid}key.pub
+----
+
+[NOTE]
+====
+Why the two names exist. The private key is always `{guid}key.pem`. AgnosticD
+v1 created the pair with `set_env_authorized_key`, which wrote `{guid}key.pem`
+and `{guid}key.pub` as two separate files. AgnosticD v2 has no such role: the
+`bastion` role generates the pair with `openssh_keypair`, which always writes
+`<path>.pub`, so naming the private key `{guid}key.pem` yields
+`{guid}key.pem.pub`. Rather than hardcode either name across every page, the
+copy above makes both environments look the same from here on.
+
+It has to be a real copy, not a symlink. Several later pages run
+`oc cp .../{guid}key.pub` into the `openstackclient` pod, and `oc cp`
+transfers a symlink verbatim — the link target does not exist inside the pod,
+so the file lands dangling and every read of it fails with
+`No such file or directory`.
+====
+
 == Prerequisites for Installation
 
 Some prerequisites needed to install Red Hat OpenStack Services on OpenShift (RHOSO) are already included in the lab environment such as:
